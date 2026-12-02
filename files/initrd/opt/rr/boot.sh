@@ -63,6 +63,9 @@ if [ -f "${PART1_PATH}/.upgraded" ]; then
   fi
   rm -f "${PART1_PATH}/.upgraded"
 fi
+# Recover missing derived fields before deciding whether artifacts need rebuilding.
+ensurePlatformConfig || exit 1
+
 # Check if DSM zImage changed, patch it if necessary
 if [ -f "${PART1_PATH}/.build" ]; then
   rrBootStage patch-dsm

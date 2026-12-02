@@ -10,6 +10,7 @@
 
 . "${WORK_PATH}/include/consts.sh"
 . "${WORK_PATH}/include/configFile.sh"
+. "${WORK_PATH}/include/platformConfig.sh"
 . "${WORK_PATH}/include/i18n.sh"
 . "${WORK_PATH}/include/addons.sh"
 . "${WORK_PATH}/include/modules.sh"
