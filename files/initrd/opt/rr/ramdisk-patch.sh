@@ -14,6 +14,8 @@
 
 set -o pipefail # Get exit code from process piped
 
+ensurePlatformConfig 2>"${LOG_FILE}" || exit 1
+
 # get user data
 PLATFORM="$(readConfigKey "platform" "${USER_CONFIG_FILE}")"
 MODEL="$(readConfigKey "model" "${USER_CONFIG_FILE}")"
@@ -35,7 +37,7 @@ KVER="$(readConfigKey "kver" "${USER_CONFIG_FILE}")"
 KPRE="$(readConfigKey "kpre" "${USER_CONFIG_FILE}")"
 
 # Sanity check
-if [ -z "${PLATFORM}" ] || [ -z "${KPRE:+${KPRE}-}${KVER}" ]; then
+if [ -z "${PLATFORM}" ] || [ -z "${KVER}" ]; then
   echo "ERROR: Configuration for model ${MODEL} and productversion ${PRODUCTVER} not found." >"${LOG_FILE}"
   exit 1
 fi

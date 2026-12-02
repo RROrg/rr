@@ -12,6 +12,8 @@
 
 set -o pipefail # Get exit code from process piped
 
+ensurePlatformConfig 2>"${LOG_FILE}" || exit 1
+
 # Sanity check
 if [ ! -f "${ORI_ZIMAGE_FILE}" ]; then
   echo "ERROR: ${ORI_ZIMAGE_FILE} not found!" >"${LOG_FILE}"
