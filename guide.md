@@ -66,6 +66,7 @@
 * vGPU: https://blog.kkk.rs/
 * iGPU: https://jim.plus/
 * iGPU: https://github.com/MoetaYuko/intel-gpu-i915-backports
+* iGPU: [Stage the i915 6.18.56 backport for SA6400 on DSM 7.4](docs/i915-epyc7002.md)
 
 # RR:
 * RR 各版本间切换(手动方式, 全量):  
