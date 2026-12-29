@@ -1,0 +1,30 @@
+--- a/linuxrc.syno.impl
++++ b/linuxrc.syno.impl
+@@ -50,6 +50,8 @@
+ UnknownSynoPartitionMigrationFlag="/.unknown_syno_partition_migrate"
+ IncompatibleRootDevice="/.incompatible_root_device"
+ 
++/addons/addons.sh early
++
+ UmountRoot()
+ {
+ 	grep "^${RootDevice}" /proc/mounts && /bin/umount -f ${Mnt}
+@@ -181,6 +183,8 @@
+ # insert basic USB modules for detect f401/FDT
+ echo "Insert basic USB modules..."
+ SYNOLoadModules $USB_MODULES
++
++/addons/addons.sh modules
+ 
+ # insert Etron USB3.0 drivers
+ 
+@@ -237,6 +241,8 @@
+ 			rmmod i2c_core
+ 		fi
+ fi
++
++/addons/addons.sh patches
+ 
+ if [ "$SupportDualhead" = "yes" ]; then
+ 	# Run HA script
+ 	/etc.defaults/AHAtasks check_stage
