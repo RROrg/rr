@@ -1,0 +1,108 @@
+--- a/usr/bin/disks.sh
++++ b/usr/bin/disks.sh
+@@ -107,24 +107,22 @@
+ 
+ # Check if the disk is a boot disk
+ checkSynoboot() {
+-  if [ ! -b /dev/synoboot ] || [ ! -b /dev/synoboot1 ] || [ ! -b /dev/synoboot2 ] || [ ! -b /dev/synoboot3 ]; then
+-    [ -z "${BOOTDISK}" ] && return
+-    if [ ! -b "/dev/synoboot" ] && [ -d "/sys/block/${BOOTDISK}" ]; then
+-      MAJOR="$(cat "/sys/block/${BOOTDISK}/dev" | cut -d':' -f1)"
+-      MINOR="$(cat "/sys/block/${BOOTDISK}/dev" | cut -d':' -f2)"
+-      mknod "/dev/synoboot" b ${MAJOR} ${MINOR} >/dev/null 2>&1
+-      rm -vf "/dev/${BOOTDISK}"
+-    fi
+-    for i in 1 2 3 p1 p2 p3; do
+-      n=$(echo "${i}" | sed 's/p//')
+-      if [ ! -b "/dev/synoboot${n}" ] && [ -d "/sys/block/${BOOTDISK}/${BOOTDISK}${i}" ]; then
+-        MAJOR="$(cat "/sys/block/${BOOTDISK}/${BOOTDISK}${i}/dev" | cut -d':' -f1)"
+-        MINOR="$(cat "/sys/block/${BOOTDISK}/${BOOTDISK}${i}/dev" | cut -d':' -f2)"
+-        mknod "/dev/synoboot${n}" b ${MAJOR} ${MINOR} >/dev/null 2>&1
+-        rm -vf "/dev/${BOOTDISK}${i}"
+-      fi
+-    done
++  [ -z "${BOOTDISK}" ] && return
++  if [ ! -b "/dev/synoboot" ] && [ -d "/sys/block/${BOOTDISK}" ]; then
++    MAJOR="$(cat "/sys/block/${BOOTDISK}/dev" | cut -d':' -f1)"
++    MINOR="$(cat "/sys/block/${BOOTDISK}/dev" | cut -d':' -f2)"
++    mknod "/dev/synoboot" b ${MAJOR} ${MINOR} >/dev/null 2>&1
+   fi
++  # Single-USB: loader partitions are located by RR labels, keep sata partitions intact
++  for i in 1 2 3; do
++    [ -b "/dev/synoboot${i}" ] && continue
++    PART="$(/sbin/blkid -L "RR${i}" 2>/dev/null)"
++    [ -z "${PART}" ] && continue
++    MM="$(stat -c '%t:%T' "${PART}" 2>/dev/null | awk -F: '{printf "%d:%d", strtonum("0x" $1), strtonum("0x" $2)}')"
++    MAJOR="${MM%%:*}"
++    MINOR="${MM##*:}"
++    [ -n "${MAJOR}" ] && [ -n "${MINOR}" ] && mknod "/dev/synoboot${i}" b ${MAJOR} ${MINOR} >/dev/null 2>&1
++  done
+ }
+ 
+ # USB ports
+@@ -195,7 +193,7 @@
+       if [ "${HDDSORT}" = "true" ] && [ "${PORTNUM}" -gt 0 ]; then
+         CONTPCI=${PCIEPATH}
+         for I in $(seq 0 $((PORTNUM - 1))); do
+-          if [ "${BOOTDISK_PCIEPATH}" = "${PCIEPATH}" ] && ([ -z "${ATAPORT}" ] || [ "${BOOTDISK_ATAPORT}" = "${I}" ]); then
++          if ! grep -wq "usbasinternal" /proc/cmdline 2>/dev/null && [ "${BOOTDISK_PCIEPATH}" = "${PCIEPATH}" ] && ([ -z "${ATAPORT}" ] || [ "${BOOTDISK_ATAPORT}" = "${I}" ]); then
+             _log "bootloader: ${F}"
+             continue
+           fi
+@@ -212,7 +210,7 @@
+           } >>"${DEST}"
+         done
+       else
+-        if [ "${BOOTDISK_PCIEPATH}" = "${PCIEPATH}" ] && ([ -z "${ATAPORT}" ] || [ "${BOOTDISK_ATAPORT}" = "${ATAPORT}" ]); then
++        if ! grep -wq "usbasinternal" /proc/cmdline 2>/dev/null && [ "${BOOTDISK_PCIEPATH}" = "${PCIEPATH}" ] && ([ -z "${ATAPORT}" ] || [ "${BOOTDISK_ATAPORT}" = "${ATAPORT}" ]); then
+           _log "bootloader: ${F}"
+           continue
+         fi
+@@ -295,6 +293,19 @@
+         echo "    };"
+       } >>"${DEST}"
+     done
++    # Single-USB: expose USB disk (named sata1 via usbasinternal) as internal slot
++    if grep -wq "usbasinternal" /proc/cmdline 2>/dev/null && [ -d /sys/block/sata1 ] && ! grep -q "internal_slot@" "${DEST}" 2>/dev/null; then
++      {
++        echo "    internal_slot@1 {"
++        echo '        protocol_type = "sata";'
++        echo '        ahci {'
++        echo '            pcie_root = "0000:00:00.0";'
++        echo '            ata_port = <0x00>;'
++        echo '            internal_mode;'
++        echo '        };'
++        echo '    };'
++      } >>"${DEST}"
++    fi
+     echo "};" >>"${DEST}"
+   fi
+ 
+--- a/linuxrc.syno.impl
++++ b/linuxrc.syno.impl
+@@ -45,7 +45,7 @@
+ SupportMultipath=$(GetKV "${SYNOINFO_DEF}" support_multipath)
+ SupportLocalDisplay=$(GetKV "${SYNOINFO_DEF}" support_local_display)
+ 
+-USB_MODULES="phy-stih407-usb usb-common phy-st-usb3 phy-rtk-rle0599 phy-rtk-usb2 phy-rtk-usb3 phy-rtk-rle0599_1619 phy-rtk-usb2_1619 phy-rtk-usb3_1619 usbcore dwc3 rtk-usb-manager dwc3-rtk-type_c_1619 dwc3-rtk_1619 hiusb-otg hiusb-ehci-hi3536 hiusb-xhci-hi3536 ehci-hcd ehci-pci ehci-platform ohci-hcd uhci-hcd xhci-hcd xhci-plat-hcd xhci-pci st-hcd dwc3-st dwc3-rtk dwc3_rtk ehci-orion"
++USB_MODULES="phy-stih407-usb usb-common phy-st-usb3 phy-rtk-rle0599 phy-rtk-usb2 phy-rtk-usb3 phy-rtk-rle0599_1619 phy-rtk-usb2_1619 phy-rtk-usb3_1619 usbcore dwc3 rtk-usb-manager dwc3-rtk-type_c_1619 dwc3-rtk_1619 hiusb-otg hiusb-ehci-hi3536 hiusb-xhci-hi3536 ehci-hcd ehci-pci ehci-platform ohci-hcd uhci-hcd xhci-hcd xhci-plat-hcd xhci-pci st-hcd dwc3-st dwc3-rtk dwc3_rtk ehci-orion usb-storage uas"
+ 
+ UnknownSynoPartitionMigrationFlag="/.unknown_syno_partition_migrate"
+ IncompatibleRootDevice="/.incompatible_root_device"
+@@ -241,6 +241,16 @@
+ 		fi
+ fi
+ 
++if grep -wq "usbasinternal" /proc/cmdline 2>/dev/null; then
++    _wait=0
++    while [ ${_wait} -lt 45 ]; do
++        [ -b /dev/sata1p1 ] && [ -d /sys/block/sata1 ] && break
++        sleep 1
++        _wait=$((_wait + 1))
++    done
++    echo "Single-USB wait: sata1/sata1p1 ready after ${_wait}s"
++fi
++
+ /addons/addons.sh patches
+ 
+ if [ "$SupportDualhead" = "yes" ]; then

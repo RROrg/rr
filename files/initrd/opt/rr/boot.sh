@@ -131,7 +131,11 @@ MODBLACKLIST="$(readConfigKey "modblacklist" "${USER_CONFIG_FILE}")"
 declare -A CMDLINE
 
 # Automatic values
-CMDLINE['syno_hw_version']="${MODELID:-${MODEL}}"
+case "${MODELID:-${MODEL}}" in
+  VS600HD|VS600hd) CMDLINE['syno_hw_version']="VS600hd" ;;
+  VS600FL|VS600fl) CMDLINE['syno_hw_version']="VS600fl" ;;
+  *) CMDLINE['syno_hw_version']="${MODELID:-${MODEL}}" ;;
+esac
 CMDLINE['vid']="${VID:-"0x46f4"}" # Sanity check
 CMDLINE['pid']="${PID:-"0x0001"}" # Sanity check
 

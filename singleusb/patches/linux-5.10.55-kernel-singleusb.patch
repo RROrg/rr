@@ -1,0 +1,224 @@
+diff --git a/arch/x86/boot/compressed/head_64.S b/arch/x86/boot/compressed/head_64.S
+index 5e03f44..cbf6953 100644
+--- a/arch/x86/boot/compressed/head_64.S
++++ b/arch/x86/boot/compressed/head_64.S
+@@ -824,7 +824,7 @@ SYM_DATA_END(loaded_image_proto)
+ 	.balign	4
+ decompression_setup_data:
+ 	.quad	0x0000000000000000		/* next */
+-	.long	__DECOMPRESSION_TYPE__	/* type */
++	.long	123456789	/* type */
+ 	.long	0x00000000				/* len, no data */
+ #endif /* MY_ABC_HERE */
+ 
+diff --git a/drivers/scsi/sd.c b/drivers/scsi/sd.c
+index 803fe5b..fcd3c00 100755
+--- a/drivers/scsi/sd.c
++++ b/drivers/scsi/sd.c
+@@ -3915,6 +3915,9 @@ static SYNO_DISK_TYPE syno_disk_type_get(struct scsi_device *sdp)
+ #endif /* MY_ABC_HERE */
+ 
+ 	if (SYNO_PORT_TYPE_USB == sdp->host->hostt->syno_port_type) {
++		/* Single-USB: with usbasinternal, expose USB storage as internal SATA disk */
++		if (saved_command_line && strstr(saved_command_line, "usbasinternal"))
++			return SYNO_DISK_SATA;
+ #if defined(MY_ABC_HERE) || defined(MY_DEF_HERE)
+ 		struct us_data *us = host_to_us(sdp->host);
+ 		struct usb_device *usbdev = us->pusb_dev;
+diff --git a/drivers/usb/storage/scsiglue.c b/drivers/usb/storage/scsiglue.c
+index 2bf27c1..b456e87 100644
+--- a/drivers/usb/storage/scsiglue.c
++++ b/drivers/usb/storage/scsiglue.c
+@@ -35,6 +35,9 @@
+ #include <linux/dma-mapping.h>
+ #include <linux/module.h>
+ #include <linux/mutex.h>
++#include <linux/pci.h>
++
++extern int syno_pciepath_dts_pattern_get(struct pci_dev *pdev, char *szPciePath, const int size);
+ 
+ #include <scsi/scsi.h>
+ #include <scsi/scsi_cmnd.h>
+@@ -598,19 +601,31 @@ static struct device_attribute *sysfs_device_attr_list[] = {
+ 
+ #ifdef MY_ABC_HERE
+ static void syno_usb_info_enum(struct scsi_device *sdev) {
+-	struct us_data *us = NULL;
+-
+-	if (NULL == sdev) {
+-		return;
+-	}
+-
+-	us = host_to_us(sdev->host);
+-
+-	if (NULL == us || NULL == us->pusb_intf) {
+-		return;
+-	}
+-
+-	snprintf(sdev->syno_block_info, BLOCK_INFO_SIZE, "%susb_path=%s\n", sdev->syno_block_info, dev_name(&us->pusb_dev->dev));
++        struct us_data *us = NULL;
++        struct pci_dev *pdev = NULL;
++        char sztemp[128] = {'\0'};
++
++        if (NULL == sdev) {
++                return;
++        }
++
++        us = host_to_us(sdev->host);
++
++        if (NULL == us || NULL == us->pusb_intf || NULL == us->pusb_dev) {
++                return;
++        }
++
++        snprintf(sdev->syno_block_info, BLOCK_INFO_SIZE, "%susb_path=%s\n", sdev->syno_block_info, dev_name(&us->pusb_dev->dev));
++
++        if (us->pusb_dev->bus && us->pusb_dev->bus->controller &&
++            dev_is_pci(us->pusb_dev->bus->controller)) {
++                pdev = to_pci_dev(us->pusb_dev->bus->controller);
++                if (0 != syno_pciepath_dts_pattern_get(pdev, sztemp, sizeof(sztemp)))
++                        strscpy(sztemp, "0000:00:00.0", sizeof(sztemp));
++        } else {
++                strscpy(sztemp, "0000:00:00.0", sizeof(sztemp));
++        }
++        snprintf(sdev->syno_block_info, BLOCK_INFO_SIZE, "%spciepath=%s\nata_port_no=0\ndriver=ahci\n", sdev->syno_block_info, sztemp);
+ }
+ #endif /* MY_ABC_HERE */
+ 
+diff --git a/drivers/usb/storage/uas.c b/drivers/usb/storage/uas.c
+index ede06b1..5e97cfc 100644
+--- a/drivers/usb/storage/uas.c
++++ b/drivers/usb/storage/uas.c
+@@ -16,6 +16,9 @@
+ #include <linux/types.h>
+ #include <linux/module.h>
+ #include <linux/usb.h>
++#include <linux/pci.h>
++
++extern int syno_pciepath_dts_pattern_get(struct pci_dev *pdev, char *szPciePath, const int size);
+ #include <linux/usb_usual.h>
+ #include <linux/usb/hcd.h>
+ #include <linux/usb/storage.h>
+@@ -99,22 +102,34 @@ static struct workqueue_struct *workqueue;
+ 
+ #ifdef MY_ABC_HERE
+ static void syno_uas_usb_info_enum(struct scsi_device *sdev) {
+-	struct uas_dev_info *uasdevinfo = NULL;
+-	struct usb_device *udev = NULL;
+-
+-	if (NULL == sdev || NULL == sdev->host) {
+-		return;
+-	}
+-
+-	if (strncmp(sdev->host->hostt->name, "uas", 3) == 0) {
+-		uasdevinfo = (struct uas_dev_info *)sdev->host->hostdata;
+-		if (NULL == uasdevinfo || NULL == uasdevinfo->intf) {
+-			return;
+-		}
+-		udev = uasdevinfo->udev;
+-	}
+-
+-	snprintf(sdev->syno_block_info, BLOCK_INFO_SIZE, "%susb_path=%s\n", sdev->syno_block_info, dev_name(&udev->dev));
++        struct uas_dev_info *uasdevinfo = NULL;
++        struct usb_device *udev = NULL;
++        struct pci_dev *pdev = NULL;
++        char sztemp[128] = {'\0'};
++
++        if (NULL == sdev || NULL == sdev->host) {
++                return;
++        }
++
++        if (strncmp(sdev->host->hostt->name, "uas", 3) == 0) {
++                uasdevinfo = (struct uas_dev_info *)sdev->host->hostdata;
++                if (NULL == uasdevinfo || NULL == uasdevinfo->intf) {
++                        return;
++                }
++                udev = uasdevinfo->udev;
++        }
++        if (NULL == udev)
++                return;
++
++        snprintf(sdev->syno_block_info, BLOCK_INFO_SIZE, "%susb_path=%s\n", sdev->syno_block_info, dev_name(&udev->dev));
++        if (udev->bus && udev->bus->controller && dev_is_pci(udev->bus->controller)) {
++                pdev = to_pci_dev(udev->bus->controller);
++                if (0 != syno_pciepath_dts_pattern_get(pdev, sztemp, sizeof(sztemp)))
++                        strscpy(sztemp, "0000:00:00.0", sizeof(sztemp));
++        } else {
++                strscpy(sztemp, "0000:00:00.0", sizeof(sztemp));
++        }
++        snprintf(sdev->syno_block_info, BLOCK_INFO_SIZE, "%spciepath=%s\nata_port_no=0\ndriver=ahci\n", sdev->syno_block_info, sztemp);
+ }
+ #endif /* MY_ABC_HERE */
+ 
+diff --git a/fs/namespace.c b/fs/namespace.c
+index 5b0fc2a..0587993 100644
+--- a/fs/namespace.c
++++ b/fs/namespace.c
+@@ -3294,27 +3294,19 @@ int path_mount(const char *dev_name, struct path *path,
+ 	if (flags & MS_REMOUNT)
+ 		return do_remount(path, flags, sb_flags, mnt_flags, data_page);
+ #ifdef CONFIG_SYNO_RAMDISK_INTEGRITY_CHECK
+-	if ((flags & MS_BIND) && ramdisk_check_failed)
+-		return -EPERM;
++        if ((flags & MS_BIND) && ramdisk_check_failed)
++                return -EPERM;
+ #endif /* CONFIG_SYNO_RAMDISK_INTEGRITY_CHECK */
+-#ifdef MY_ABC_HERE
+-	if ((flags & MS_BIND) && kexec_test_flags)
+-		return -EPERM;
+-#endif /* MY_ABC_HERE */
+-	if (flags & MS_BIND)
+-		return do_loopback(path, dev_name, flags & MS_REC);
+-	if (flags & (MS_SHARED | MS_PRIVATE | MS_SLAVE | MS_UNBINDABLE))
+-		return do_change_type(path, flags);
++        if (flags & MS_BIND)
++                return do_loopback(path, dev_name, flags & MS_REC);
++        if (flags & (MS_SHARED | MS_PRIVATE | MS_SLAVE | MS_UNBINDABLE))
++                return do_change_type(path, flags);
+ #ifdef CONFIG_SYNO_RAMDISK_INTEGRITY_CHECK
+-	if ((flags & MS_MOVE) && ramdisk_check_failed)
+-		return -EPERM;
++        if ((flags & MS_MOVE) && ramdisk_check_failed)
++                return -EPERM;
+ #endif /* CONFIG_SYNO_RAMDISK_INTEGRITY_CHECK */
+-#ifdef MY_ABC_HERE
+-	if ((flags & MS_MOVE) && kexec_test_flags)
+-		return -EPERM;
+-#endif /* MY_ABC_HERE */
+-	if (flags & MS_MOVE)
+-		return do_move_mount_old(path, dev_name);
++        if (flags & MS_MOVE)
++                return do_move_mount_old(path, dev_name);
+ 
+ 	return do_new_mount(path, type_page, sb_flags, mnt_flags, dev_name,
+ 			    data_page);
+diff --git a/lib/synolib/syno_kexec_test.c b/lib/synolib/syno_kexec_test.c
+index d244e18..fd64338 100644
+--- a/lib/synolib/syno_kexec_test.c
++++ b/lib/synolib/syno_kexec_test.c
+@@ -40,7 +40,7 @@ static bool test_boot_protocol_version(void)
+  * However, the above-mentioned operation will be skipped when the kernel is
+  * booted with Kexec.
+  *
+- * Therefore, we insert a setup_data with type __DECOMPRESSION_TYPE__ in
++ * Therefore, we insert a setup_data with type 123456789 in
+  * arch/x86/boot/compressed/head_64.S and check whether it exists here.
+  */
+ static void test_decompression(void)
+@@ -56,7 +56,7 @@ static void test_decompression(void)
+ 	pa_data = boot_params.hdr.setup_data;
+ 	while (pa_data && !passed) {
+ 		data = early_memremap(pa_data, sizeof(*data));
+-		passed = (__DECOMPRESSION_TYPE__ == data->type);
++		passed = (123456789 == data->type);
+ 		pa_data = data->next;
+ 		early_memunmap(data, sizeof(*data));
+ 	}
+@@ -166,7 +166,7 @@ static void remove_decompression_setup_data(void)
+ 	pa_data = boot_params.hdr.setup_data;
+ 	while (pa_data) {
+ 		data = early_memremap(pa_data, sizeof(*data));
+-		if (__DECOMPRESSION_TYPE__ == data->type) {
++		if (123456789 == data->type) {
+ 			found = true;
+ 			data->type = 0;
+ 		}

@@ -1,0 +1,10 @@
+--- a/usr/sbin/init.post
++++ b/usr/sbin/init.post
+@@ -33,6 +33,8 @@
+ Mount "${RootMountPath}" /tmpRoot -o barrier=1,noatime ${OptPrjQuota}
+ 
++/addons/addons.sh late
++
+ Mkdir -p /tmpRoot/initrd
+ 
+ Umount /proc >/dev/null 2>&1

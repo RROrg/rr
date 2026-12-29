@@ -120,6 +120,22 @@ platforms:
     synoinfo: *synoinfo
     productvers:
       <<: [*productvers4-70, *productvers4-71, *productvers4-72, *productvers4-73, *productvers4-74]
+  geminilakevs:
+    dt: true
+    noflags: ["x2apic"]
+    synoinfo:
+      <<: *synoinfo
+      maxdisks: "1"
+      maxlanport: "1"
+      mem_max_mb: "4096"
+      mem_min_mb: "4096"
+      ss_vs: "yes"
+      support_local_display: "yes"
+      product: "Synology NVR"
+      support_emmc_boot: "no"
+      supportportmappingv2: "no"
+    productvers:
+      <<: [*productvers4-71]
   purley:
     dt: true
     noflags: ["x2apic"]
